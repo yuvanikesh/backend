@@ -14,7 +14,7 @@
         "outputPath": "dist/backend",
         "format": ["cjs"],
         "bundle": false,
-        "main": "backend/src/main.ts",
+        "main": "backend/src/main.js",
         "tsConfig": "backend/tsconfig.app.json",
         "assets": ["backend/src/assets"],
         "generatePackageJson": true,
