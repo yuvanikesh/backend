@@ -1,0 +1,13 @@
+.git
+.gitignore
+README.md
+.DS_Store
+.vscode
+build
+.dart_tool
+.packages
+.pub-cache
+.pub
+coverage
+test
+

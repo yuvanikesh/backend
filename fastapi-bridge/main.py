@@ -25,7 +25,12 @@ app = FastAPI(
 # CORS middleware to allow requests from the web dashboard
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],  # Next.js default ports
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
+    ],  # Allow Next.js on 3000 or 3001
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -97,11 +102,14 @@ REVERSE_STATUS_MAPPING = {
 def transform_complaint_to_issue(complaint: Dict[str, Any]) -> Issue:
     """Transform a complaint from civic platform to dashboard issue format"""
     
-    # Extract location
-    location = Location(
-        lat=complaint.get("location", {}).get("latitude", 0.0),
-        lng=complaint.get("location", {}).get("longitude", 0.0)
-    )
+    if complaint is None:
+        return None
+        
+    # Extract location - handle both direct fields and nested location object
+    location_data = complaint.get("location") or {}
+    lat = location_data.get("latitude", complaint.get("latitude", 0.0))
+    lng = location_data.get("longitude", complaint.get("longitude", 0.0))
+    location = Location(lat=lat, lng=lng)
     
     # Map category to department
     department = CATEGORY_TO_DEPARTMENT.get(complaint.get("category", "Other"), "Water")
@@ -111,11 +119,11 @@ def transform_complaint_to_issue(complaint: Dict[str, Any]) -> Issue:
     
     # Generate image URL (placeholder since civic platform might not have images)
     image_url = "https://picsum.photos/seed/" + complaint.get("complaint_id", "default") + "/400/400"
-    if complaint.get("media", {}).get("original_url"):
-        image_url = complaint["media"]["original_url"]
+    media = complaint.get("media")
+    if media and isinstance(media, dict) and media.get("original_url"):
+        image_url = media["original_url"]
     
-    # Create address from location data
-    location_data = complaint.get("location", {})
+    # Create address from location data  
     address_parts = []
     if location_data.get("address"):
         address_parts.append(location_data["address"])
@@ -129,9 +137,10 @@ def transform_complaint_to_issue(complaint: Dict[str, Any]) -> Issue:
     # Parse dates
     submitted_at = datetime.fromisoformat(complaint.get("created_at", "").replace("Z", "+00:00")) if complaint.get("created_at") else datetime.now(timezone.utc)
     resolved_at = None
-    if complaint.get("resolution", {}).get("resolution_date"):
+    resolution = complaint.get("resolution")
+    if resolution and isinstance(resolution, dict) and resolution.get("resolution_date"):
         try:
-            resolved_at = datetime.fromisoformat(complaint["resolution"]["resolution_date"].replace("Z", "+00:00"))
+            resolved_at = datetime.fromisoformat(resolution["resolution_date"].replace("Z", "+00:00"))
         except:
             pass
     
@@ -147,14 +156,14 @@ def transform_complaint_to_issue(complaint: Dict[str, Any]) -> Issue:
         imageUrl=image_url,
         submittedAt=submitted_at,
         resolvedAt=resolved_at,
-        userId=complaint.get("reporter", {}).get("citizen_id", complaint.get("reporter", {}).get("phone", "UNKNOWN")),
-        userContact=complaint.get("reporter", {}).get("phone", "N/A"),
+        userId=complaint.get("reportedBy", {}).get("citizen_id", complaint.get("reportedBy", {}).get("phone", complaint.get("complaint_id", "UNKNOWN"))),
+        userContact=complaint.get("reportedBy", {}).get("phone", "N/A"),
         notes=complaint.get("description", ""),
         questions=[], # Could be populated from workflow or comments
         priority=complaint.get("priority", "Medium"),
-        resolvedImageUrl=complaint.get("resolution", {}).get("resolution_images", [None])[0] if complaint.get("resolution", {}).get("resolution_images") else None,
-        resolutionNotes=complaint.get("resolution", {}).get("resolution_notes"),
-        resolvedBy=complaint.get("resolution", {}).get("resolved_by")
+        resolvedImageUrl=resolution.get("resolution_images", [None])[0] if resolution and resolution.get("resolution_images") else None,
+        resolutionNotes=resolution.get("resolution_notes") if resolution else None,
+        resolvedBy=resolution.get("resolved_by") if resolution else None
     )
 
 def create_mock_complaints(count: int = 5) -> List[Dict[str, Any]]:
@@ -243,10 +252,14 @@ async def get_all_issues():
     issues = []
     for complaint in complaints:
         try:
+            if complaint is None:
+                continue
             issue = transform_complaint_to_issue(complaint)
-            issues.append(issue)
+            if issue is not None:
+                issues.append(issue)
         except Exception as e:
-            logger.error(f"Error transforming complaint {complaint.get('complaint_id', 'unknown')}: {e}")
+            complaint_id = complaint.get('complaint_id', 'unknown') if complaint else 'unknown'
+            logger.error(f"Error transforming complaint {complaint_id}: {e}")
             continue
     return issues
 

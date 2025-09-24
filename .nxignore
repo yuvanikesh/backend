@@ -1,0 +1,8 @@
+# Ignore Next.js build cache inside workspace
+Dashboard/admin-pannel-civic/.next
+
+# Common build outputs
+**/dist
+**/build
+**/.turbo
+**/.cache

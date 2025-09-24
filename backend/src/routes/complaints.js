@@ -118,6 +118,7 @@ router.get('/', async (req, res) => {
     res.json({
       success: true,
       data: complaints,
+      complaints: complaints, // Added for Flutter compatibility
       pagination: {
         currentPage: parseInt(page),
         totalPages,
@@ -150,7 +151,8 @@ router.get('/:id', async (req, res) => {
 
     res.json({
       success: true,
-      data: complaint
+      data: complaint,
+      complaint: complaint // Added for Flutter compatibility
     });
 
   } catch (error) {
@@ -164,6 +166,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // UPDATE - Update complaint status
+// Maintain existing PATCH route and add PUT for Flutter client compatibility
 router.patch('/:id/status', async (req, res) => {
   try {
     const { status, message, updatedBy } = req.body;
@@ -202,6 +205,32 @@ router.patch('/:id/status', async (req, res) => {
       message: 'Failed to update complaint',
       error: error.message
     });
+  }
+});
+
+// Flutter client uses PUT /complaints/:id with { status }
+router.put('/:id', async (req, res) => {
+  try {
+    const { status } = req.body;
+
+    const complaint = await Complaint.findById(req.params.id);
+    if (!complaint) {
+      return res.status(404).json({ success: false, message: 'Complaint not found' });
+    }
+
+    complaint.status = status || complaint.status;
+    complaint.timeline.push({
+      status: complaint.status,
+      message: `Status updated to ${complaint.status}`,
+      updatedBy: 'Admin',
+      updatedAt: new Date()
+    });
+
+    const updatedComplaint = await complaint.save();
+    res.json({ success: true, data: updatedComplaint });
+  } catch (error) {
+    console.error('Error updating complaint via PUT:', error);
+    res.status(500).json({ success: false, message: 'Failed to update complaint', error: error.message });
   }
 });
 
